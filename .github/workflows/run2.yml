@@ -1,0 +1,24 @@
+name: link-bot-v2
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+concurrency:
+  group: link-bot-v2
+  cancel-in-progress: false
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: browser driver
+        run: npm i playwright-core@1 --no-audit --no-fund
+      - name: poll telegram
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          RUN_SECONDS: "20400"
+        run: node linkbot-v2.mjs --poll
