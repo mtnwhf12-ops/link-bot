@@ -19,4 +19,4 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           RUN_SECONDS: "20400"
-        run: node bot.mjs --poll
+        run: node linkbot-run.mjs --poll
