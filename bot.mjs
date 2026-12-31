@@ -833,6 +833,7 @@ async function handleUpdate(update, env) {
   if (update && update.message) await handleMessage(update.message, env);
 }
 
+
 // Webhook server for any always-on node host (Render free, Railway, a VPS).
 // Telegram posts updates here; we answer 200 at once and work in the background.
 
@@ -841,6 +842,39 @@ async function handleUpdate(update, env) {
 const port = Number(process.env.PORT || 8080);
 const secret = (process.env.WEBHOOK_SECRET || '').trim();
 
+const POLL = process.argv.includes('--poll') || (process.env.MODE || '') === 'poll';
+
+if (POLL) {
+  // Long-poll mode: for a host that runs the process without a public URL.
+  const token = process.env.BOT_TOKEN;
+  if (!token) { console.error('BOT_TOKEN missing'); process.exit(1); }
+  const runSeconds = Number(process.env.RUN_SECONDS || 0);
+  const started = Date.now();
+  let offset = 0;
+  const loop = async () => {
+    while (true) {
+      if (runSeconds && Date.now() - started > runSeconds * 1000) break;
+      try {
+        const res = await fetch('https://api.telegram.org/bot' + token + '/getUpdates?timeout=50&offset=' + offset + '&allowed_updates=%5B%22message%22%5D', { signal: AbortSignal.timeout(70000) });
+        const data = await res.json();
+        if (data.ok && Array.isArray(data.result)) {
+          for (const u of data.result) {
+            offset = u.update_id + 1;
+            try { await handleUpdate(u, process.env); } catch (e) { console.error('update failed', e && e.message); }
+          }
+        } else if (!data.ok) {
+          console.error('getUpdates:', data.description || 'error');
+          await new Promise(r => setTimeout(r, 5000));
+        }
+      } catch (e) {
+        console.error('poll error', e && e.message);
+        await new Promise(r => setTimeout(r, 3000));
+      }
+    }
+    process.exit(0);
+  };
+  loop();
+} else {
 http.createServer((req, res) => {
   if (req.method === 'GET') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end('link bot ok'); }
   if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
@@ -855,3 +889,4 @@ http.createServer((req, res) => {
     } catch (e) { console.error('bad update', e && e.message); }
   });
 }).listen(port, () => console.log('listening on ' + port));
+}
